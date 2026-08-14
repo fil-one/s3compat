@@ -1,6 +1,7 @@
 import os
 import sys
 from pathlib import Path
+from typing import Optional
 
 import boto3
 from botocore import UNSIGNED
@@ -22,7 +23,7 @@ def resolve_provider(name: str) -> Path:
     return provider_dir
 
 
-def get_s3_client():
+def get_s3_client(config: Optional[Config] = None):
     session = boto3.session.Session(
         aws_access_key_id=os.environ["S3_ACCESS_KEY_ID"],
         aws_secret_access_key=os.environ["S3_SECRET_ACCESS_KEY"],
@@ -31,6 +32,7 @@ def get_s3_client():
     return session.client(
         "s3",
         endpoint_url=os.environ.get("S3_ENDPOINT"),
+        config=config,
     )
 
 
