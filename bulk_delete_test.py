@@ -192,7 +192,11 @@ def _try_delete_objects(s3, bucket: str, keys: list[str], log: Logger, mode: str
 
 def _grade_response(resp: dict, keys: list[str], bucket: str, log: Logger) -> str:
     """A 2xx DeleteObjects can still report per-key failures — check the body."""
-    deleted = sorted(entry.get("Key") for entry in resp.get("Deleted", []))
+    deleted = sorted(
+        entry.get("Key")
+        for entry in resp.get("Deleted", [])
+        if entry.get("Key")
+    )
     errors = resp.get("Errors", [])
     missing = sorted(set(keys) - set(deleted))
 
@@ -250,6 +254,15 @@ def cleanup(s3, bucket: str, survivors: list[str], log: Logger):
             log.error("cleanup_delete", e, bucket=bucket, key=key)
     if failed == 0:
         log.success("cleanup_delete", bucket=bucket, deleted_count=len(survivors))
+    else:
+        log.error_raw(
+            "cleanup_delete",
+            bucket=bucket,
+            error_code="CleanupFailed",
+            error_message=f"{failed} of {len(survivors)} DeleteObject call(s) failed",
+            failed_count=failed,
+            attempted=len(survivors),
+        )
 
 
 # ── Helpers ────────────────────────────────────────────────────────────
