@@ -1,0 +1,16 @@
+# INTERNAL — NOT FOR PUBLICATION. Generate and review customer-facing Markdown instead.
+schema_version: 1
+declarations:
+  - capability: basic-object-io
+    status: supported
+  - capability: multipart-upload
+    status: supported
+  - capability: bulk-delete
+    status: supported
+  - capability: presigned-urls
+    status: supported
+  - capability: transport-security
+    status: supported
+  - capability: object-lock
+    status: unknown
+    note: Evidence adapter pending for the dedicated Object Lock harness.
