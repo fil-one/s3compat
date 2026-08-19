@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from lib.integration_runner import AwsCliAdapter, Boto3Adapter, CommandRunner, RcloneAdapter, ResticAdapter, S5cmdAdapter, require_exact_run_prefix, run_lifecycle, validate_runtime_target
@@ -15,7 +15,7 @@ def main() -> int:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--timeout", type=float, default=120)
     args = parser.parse_args()
-    run_id = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+    run_id = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     prefix = f"enterprise-validation/{run_id}/"
     entries: list[dict] = []
     interrupted = False

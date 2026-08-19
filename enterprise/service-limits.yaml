@@ -1,0 +1,11 @@
+# INTERNAL — NOT FOR PUBLICATION. Documented values are not guarantees or live evidence.
+schema_version: 1
+limits:
+  - {id: object_key_bytes, documented: 1024 bytes, guaranteed: null, probe: bounded}
+  - {id: user_metadata_bytes, documented: 2 KiB, guaranteed: null, probe: bounded}
+  - {id: multipart_minimum_part, documented: 5 MiB except final part, guaranteed: null, probe: bounded_and_abort}
+  - {id: presigned_expiry, documented: caller-selected bounded expiry, guaranteed: null, probe: bounded}
+  - {id: bulk_delete_keys, documented: 1000 per request, guaranteed: null, probe: reuse_bulk_delete_evidence}
+  - {id: maximum_object_size, documented: 5 TB, guaranteed: null, probe: not_verified_costly}
+  - {id: maximum_multipart_parts, documented: 10000, guaranteed: null, probe: not_verified_costly}
+  - {id: account_quotas, documented: provider-specific, guaranteed: null, probe: not_verified_costly}
