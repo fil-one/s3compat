@@ -18,5 +18,10 @@ dependencies = [
   "urllib3>=2.7.0",
 ]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --strict-config"
+pythonpath = ["."]
+
 [tool.uv]
 package = false
