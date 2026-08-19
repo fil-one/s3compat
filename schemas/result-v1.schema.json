@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.fil.one/s3compat/result-v1.schema.json",
+  "title": "Fil One S3 compatibility evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run", "summary", "cleanup", "checks"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["suite", "run_id", "region", "endpoint_hostname", "started_at", "finished_at", "completed", "interrupted", "tool_versions"],
+      "properties": {
+        "suite": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"},
+        "run_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"},
+        "region": {"type": ["string", "null"]},
+        "endpoint_hostname": {"type": ["string", "null"]},
+        "started_at": {"type": "string", "format": "date-time"},
+        "finished_at": {"type": "string", "format": "date-time"},
+        "completed": {"type": "boolean"},
+        "interrupted": {"type": "boolean"},
+        "tool_versions": {"type": "object", "additionalProperties": {"type": "string"}}
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["passed", "failed", "error", "skipped", "not_tested"],
+      "properties": {
+        "passed": {"type": "integer", "minimum": 0},
+        "failed": {"type": "integer", "minimum": 0},
+        "error": {"type": "integer", "minimum": 0},
+        "skipped": {"type": "integer", "minimum": 0},
+        "not_tested": {"type": "integer", "minimum": 0}
+      }
+    },
+    "cleanup": {"$ref": "#/$defs/cleanup"},
+    "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}}
+  },
+  "$defs": {
+    "state": {"enum": ["passed", "failed", "error", "skipped", "not_tested"]},
+    "cleanup": {
+      "type": "object", "additionalProperties": false,
+      "required": ["state", "attempted"],
+      "properties": {"state": {"$ref": "#/$defs/state"}, "attempted": {"type": "boolean"}}
+    },
+    "check": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "state", "duration_ms", "code"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"},
+        "state": {"$ref": "#/$defs/state"},
+        "duration_ms": {"type": ["integer", "null"], "minimum": 0},
+        "code": {"type": ["string", "null"]}
+      }
+    }
+  }
+}

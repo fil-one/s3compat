@@ -37,6 +37,7 @@ from urllib.parse import urlparse
 from lib import descriptions as _descriptions
 from lib import report as _report
 from lib.client import get_s3_client, resolve_provider
+from lib.results import write_json_result
 
 _SCRIPTS_DIR = Path(__file__).parent
 S3TESTS_DIR = _SCRIPTS_DIR / "ceph-s3-tests"
@@ -444,6 +445,12 @@ def main():
 
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     report_file = reports_dir / f"{ts}_compatibility_report.txt"
+    # Leave a schema-valid incomplete artifact even if pytest never flushes its
+    # raw report or the harness is interrupted before final rendering.
+    write_json_result(
+        report_file.with_suffix(".json"), suite="compatibility_test",
+        run_id=ts, entries=[], interrupted=True,
+    )
 
     # Build pass list: main (everything except quarantined) then quarantine.
     quarantine_expr = " or ".join(_QUARANTINE_MARKS)
