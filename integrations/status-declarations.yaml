@@ -1,0 +1,9 @@
+# INTERNAL — NOT FOR PUBLICATION. Generate and review customer-facing Markdown instead.
+schema_version: 1
+declarations:
+  rclone: preview
+  restic: preview
+  aws-cli-sdk: preview
+  boto3-reference-workflow: compatible
+  s5cmd: preview
+  snowflake-external-stages: unsupported

@@ -68,6 +68,7 @@ class Evidence:
     region: str
     finished_at: datetime
     checks: dict[str, str]
+    tool_versions: dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -173,6 +174,13 @@ def build_result(
     if cleanup_checks:
         cleanup_state = "passed" if all(check.state == "passed" for check in cleanup_checks) else "failed"
     timestamp = _timestamp(run_id)
+    tool_versions = _tool_versions()
+    for entry in entries:
+        if entry.get("op") != "version" or entry.get("tool_version") is None:
+            continue
+        candidate = str(entry["tool_version"])
+        if _SAFE_TOKEN.fullmatch(candidate):
+            tool_versions[_safe_token(suite, "integration_tool")] = candidate
     return ResultArtifact(
         schema_version=SCHEMA_VERSION,
         run=RunMetadata(
@@ -184,7 +192,7 @@ def build_result(
             finished_at=timestamp,
             completed=not interrupted,
             interrupted=interrupted,
-            tool_versions=_tool_versions(),
+            tool_versions=tool_versions,
         ),
         summary=summary,
         cleanup=CleanupResult(state=cleanup_state, attempted=bool(cleanup_checks)),
@@ -222,6 +230,7 @@ def load_evidence(results: Path) -> tuple[list[Evidence], list[dict]]:
                 region=region,
                 finished_at=parse_time(data["run"]["finished_at"]),
                 checks={check["id"]: check["state"] for check in data["checks"]},
+                tool_versions=data["run"]["tool_versions"],
             ))
         except Exception as exc:
             diagnostics.append({"path": rel, "reason": "invalid", "detail": type(exc).__name__})
