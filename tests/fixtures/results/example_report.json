@@ -1,0 +1,66 @@
+{
+  "checks": [
+    {
+      "code": null,
+      "duration_ms": 412,
+      "id": "put_object",
+      "state": "passed"
+    },
+    {
+      "code": null,
+      "duration_ms": 198,
+      "id": "get_object",
+      "state": "passed"
+    },
+    {
+      "code": null,
+      "duration_ms": 87,
+      "id": "head_object",
+      "state": "passed"
+    },
+    {
+      "code": "AccessDenied",
+      "duration_ms": 240,
+      "id": "presigned_get",
+      "state": "failed"
+    },
+    {
+      "code": null,
+      "duration_ms": null,
+      "id": "object_lock_adapter",
+      "state": "not_tested"
+    },
+    {
+      "code": null,
+      "duration_ms": 310,
+      "id": "cleanup_exact_prefix",
+      "state": "passed"
+    }
+  ],
+  "cleanup": {
+    "attempted": true,
+    "state": "passed"
+  },
+  "run": {
+    "completed": true,
+    "endpoint_hostname": "s3.example.com",
+    "finished_at": "2026-08-17T12:00:00Z",
+    "interrupted": false,
+    "region": "eu-west-1",
+    "run_id": "20260817_120000",
+    "started_at": "2026-08-17T12:00:00Z",
+    "suite": "fixture",
+    "tool_versions": {
+      "boto3": "1.42.89",
+      "python": "3.12.0"
+    }
+  },
+  "schema_version": "1.0.0",
+  "summary": {
+    "error": 0,
+    "failed": 1,
+    "not_tested": 1,
+    "passed": 4,
+    "skipped": 0
+  }
+}

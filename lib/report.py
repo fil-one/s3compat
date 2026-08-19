@@ -30,6 +30,8 @@ from bleach.css_sanitizer import CSSSanitizer
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from pygments.formatters import HtmlFormatter
 
+from .results import write_json_result
+
 
 NON_FAILURE_STATUSES = frozenset({"ok", "skipped"})
 
@@ -488,5 +490,15 @@ def write_report(
         f.write(md)
     with open(html_path, "w") as f:
         f.write(html)
+
+    # The public evidence artifact is built from a small
+    # allowlist. Legacy report rendering above remains byte-for-byte unchanged.
+    write_json_result(
+        report_file.with_suffix(".json"),
+        suite=script_name,
+        run_id=ts,
+        entries=entries,
+        interrupted=interrupted,
+    )
 
     return text

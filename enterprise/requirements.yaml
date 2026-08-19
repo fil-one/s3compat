@@ -1,0 +1,44 @@
+schema_version: 1
+capabilities:
+  - id: basic-object-io
+    title: Basic object upload and download
+    target: fil-one-s3
+    requirement_level: required
+    required_tests: [put_object, get_object, head_object]
+    required_regions: [eu-west-1, us-east-1]
+    max_evidence_age_days: 30
+  - id: multipart-upload
+    title: Multipart upload
+    target: fil-one-s3
+    requirement_level: required
+    required_tests: [create_multipart_upload, upload_part, complete_multipart_upload]
+    required_regions: [eu-west-1, us-east-1]
+    max_evidence_age_days: 30
+  - id: bulk-delete
+    title: Bulk delete (up to 1,000 keys)
+    target: fil-one-s3
+    requirement_level: required
+    required_tests: [delete_objects_response]
+    required_regions: [eu-west-1, us-east-1]
+    max_evidence_age_days: 30
+  - id: presigned-urls
+    title: Presigned URL operations
+    target: fil-one-s3
+    requirement_level: required
+    required_tests: [presigned_get, presigned_put]
+    required_regions: [eu-west-1, us-east-1]
+    max_evidence_age_days: 30
+  - id: transport-security
+    title: HTTPS and TLS 1.2+
+    target: fil-one-s3
+    requirement_level: required
+    required_tests: [tls_trust, tls_version, tls_minimum, http_rejection]
+    required_regions: [eu-west-1, us-east-1]
+    max_evidence_age_days: 14
+  - id: object-lock
+    title: Object Lock and Legal Hold
+    target: fil-one-s3
+    requirement_level: optional
+    required_tests: [object_lock_adapter]
+    required_regions: [eu-west-1, us-east-1]
+    max_evidence_age_days: 30

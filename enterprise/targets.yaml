@@ -1,0 +1,8 @@
+# INTERNAL — NOT FOR PUBLICATION. Generate and review customer-facing Markdown instead.
+schema_version: 1
+targets:
+  - id: fil-one-s3
+    label: Fil One S3 API
+    regions:
+      - eu-west-1
+      - us-east-1

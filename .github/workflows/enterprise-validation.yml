@@ -1,0 +1,82 @@
+name: Enterprise validation (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Validation target
+        required: true
+        type: choice
+        options: [fil-one-s3]
+      region:
+        description: Public region
+        required: true
+        type: choice
+        options: [eu-west-1, us-east-1]
+      suite:
+        description: Bounded suite
+        required: true
+        type: choice
+        options: [transport-security, rclone, restic, aws-cli, boto3, s5cmd, service-limits]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: enterprise-validation-${{ inputs.target }}-${{ inputs.region }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    # Disabled by default: an administrator must set the repository variable
+    # and approve the protected regional environment before anything runs.
+    if: vars.ENTERPRISE_VALIDATION_ENABLED == 'true'
+    environment: enterprise-${{ inputs.region }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Unit tests
+        run: mkdir -p artifacts && uv run pytest --junitxml artifacts/junit.xml
+      - name: Transport security validation
+        if: inputs.suite == 'transport-security'
+        run: mkdir -p artifacts/results artifacts/matrix && uv run python transport_security_test.py --endpoint "$S3_ENDPOINT" --output-dir artifacts/results
+        env:
+          S3_ENDPOINT: ${{ vars.ENTERPRISE_TEST_ENDPOINT }}
+          S3_REGION: ${{ inputs.region }}
+      - name: Selected credentialed validation
+        if: inputs.suite != 'transport-security'
+        run: |
+          mkdir -p artifacts/results artifacts/matrix
+          case "$SUITE" in
+            service-limits) uv run python service_limits_test.py --provider "$TARGET" --bucket "$S3_TEST_BUCKET" --allow-destructive --ack-disposable-credentials --output-dir artifacts/results ;;
+            *) uv run python integration_restore_test.py --tool "$SUITE" --bucket "$S3_TEST_BUCKET" --output-dir artifacts/results ;;
+          esac
+        env:
+          SUITE: ${{ inputs.suite }}
+          TARGET: ${{ inputs.target }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.ENTERPRISE_TEST_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.ENTERPRISE_TEST_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ inputs.region }}
+          S3_REGION: ${{ inputs.region }}
+          S3_ENDPOINT: ${{ vars.ENTERPRISE_TEST_ENDPOINT }}
+          S3_TEST_BUCKET: ${{ vars.ENTERPRISE_TEST_BUCKET }}
+          RESTIC_PASSWORD: ${{ secrets.ENTERPRISE_RESTIC_PASSWORD }}
+      - name: Generate matrices and cleanup manifest
+        if: always()
+        run: |
+          uv run python tools/build_enterprise_matrix.py --results artifacts/results --requirements enterprise/requirements.yaml --targets enterprise/targets.yaml --output-dir artifacts/matrix --as-of "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          uv run python tools/build_integration_matrix.py --results artifacts/results --output-dir artifacts/matrix
+          uv run python tools/build_cleanup_manifest.py --results artifacts/results --output artifacts/cleanup-manifest.json
+      - name: Upload sanitized evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: enterprise-${{ inputs.target }}-${{ inputs.region }}-${{ inputs.suite }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 30

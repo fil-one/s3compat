@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Optional
 
 from . import report as _report
+from .results import write_json_result
 
 
 def _now() -> str:
@@ -50,17 +51,30 @@ class Logger:
         self.report_file = reports_dir / f"{self.ts}_{script_name}_report.txt"
 
         self._entries: list = []
+        self._write_checkpoint()
+
+    def _write_checkpoint(self):
+        """Keep a sanitized incomplete artifact available after abrupt exits."""
+        write_json_result(
+            self.report_file.with_suffix(".json"),
+            suite=self.script,
+            run_id=self.ts,
+            entries=self._entries,
+            interrupted=True,
+        )
 
     def success(self, op: str, **kwargs):
         entry = {"ts": _now(), "op": op, "status": "ok", **kwargs}
         self._entries.append(entry)
         _append(self.success_log, entry)
+        self._write_checkpoint()
         print(f"  OK  [{op}] {kwargs}")
 
     def error(self, op: str, exc: Exception, **kwargs):
         entry = {"ts": _now(), "op": op, "status": "err", **kwargs, **_extract_boto_error(exc)}
         self._entries.append(entry)
         _append(self.error_log, entry)
+        self._write_checkpoint()
         code = entry.get("error_code") or entry.get("error_type", "unknown")
         msg = entry.get("error_message") or entry.get("error", "")
         print(f" ERR  [{op}] {code}: {msg}", file=sys.stderr)
@@ -70,6 +84,7 @@ class Logger:
         entry = {"ts": _now(), "op": op, "status": "err", **kwargs}
         self._entries.append(entry)
         _append(self.error_log, entry)
+        self._write_checkpoint()
         code = kwargs.get("error_code", "unknown")
         msg = kwargs.get("error_message") or kwargs.get("error_msg", "")
         print(f" ERR  [{op}] {code}: {msg}", file=sys.stderr)
