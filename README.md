@@ -553,6 +553,71 @@ ERRORS
 
 ---
 
+## JSON Results
+
+Every script also writes `<ts>_<script>_report.json` next to the text report. The file
+follows `schemas/result-v1.schema.json` (`schema_version` `1.0.0`) and is the only
+artifact meant to leave the machine: it carries `run` metadata (suite, run id, region,
+endpoint hostname, start and finish time, completed and interrupted flags, tool versions),
+a `summary` count per state, a `cleanup` state, and one `checks` entry per operation with
+`id`, `state`, `duration_ms`, and a short `code`. States are `passed`, `failed`, `error`,
+`skipped`, and `not_tested`. Bucket names, object keys, request bodies, and error text
+never appear in it. `schemas/README.md` describes each field; a sample is checked in at
+`tests/fixtures/results/example_report.json`.
+
+## Enterprise Validation Suites
+
+Three bounded suites produce evidence for the enterprise matrices. Each writes a JSON
+result into `--output-dir`.
+
+```bash
+# HTTPS and TLS checks against an endpoint (no credentials)
+uv run python transport_security_test.py --endpoint https://s3.example.com --output-dir results [--ca-file ca.pem] [--timeout 5]
+
+# Upload, list, restore, checksum, and cleanup through a named tool
+uv run python integration_restore_test.py --tool rclone|restic|aws-cli|boto3|s5cmd --bucket <disposable-bucket> --output-dir results [--timeout 120]
+
+# Bounded service-limit probes (live runs need every safety flag)
+uv run python service_limits_test.py --provider <provider> --dry-run --output-dir results
+uv run python service_limits_test.py --provider <provider> --bucket <disposable-bucket> --allow-destructive --ack-disposable-credentials --output-dir results [--run-prefix P] [--max-requests 50] [--max-bytes 20971520] [--max-cost-usd 0.01]
+```
+
+Credentialed suites read `S3_ENDPOINT`, `S3_REGION` (or `AWS_REGION`), and the standard
+`AWS_*` credential variables, and only ever write under `enterprise-validation/<run_id>/`
+in the bucket you name. Use disposable test buckets and credentials.
+
+## Matrices
+
+`enterprise/requirements.yaml` lists the capabilities, required checks, regions, and
+maximum evidence age; `integrations/catalog.yaml` lists the integrations. The two build
+tools read a directory of JSON results and write an internal JSON matrix plus customer
+Markdown:
+
+```bash
+uv run python tools/build_enterprise_matrix.py --results results --requirements enterprise/requirements.yaml --targets enterprise/targets.yaml --output-dir matrix --as-of 2026-08-18T00:00:00Z
+uv run python tools/build_integration_matrix.py --results results --output-dir matrix
+```
+
+A capability is `Tested` only when schema-valid, complete, current evidence exists in
+every required region; an integration is `Verified` only when a live run passed restore,
+checksum, and cleanup in every listed region. Anything less renders as failed, stale,
+skipped, not tested, or the declared status.
+
+## Tests and CI
+
+```bash
+uv run pytest -q
+```
+
+`.github/workflows/unit-tests.yml` runs the unit tests on every pull request and push to
+`main`. `.github/workflows/enterprise-validation.yml` is dispatch-only and runs a single
+suite against a single region; it is skipped unless the repository variable
+`ENTERPRISE_VALIDATION_ENABLED` is `true`, and each run needs approval on the
+`enterprise-<region>` environment that holds the endpoint, bucket, and disposable
+credentials. See `enterprise/README.md`.
+
+---
+
 ## File Reference
 
 | File                               | Purpose                                                                                  |
@@ -574,6 +639,20 @@ ERRORS
 | `load_test.py`                     | Concurrent load test with SQLite-backed resume                                           |
 | `compatibility_test.py`            | Full S3 compatibility test via ceph/s3-tests                                             |
 | `console_presign_test.py`          | Presigned URL + CORS test for the Console's operations                                   |
+| `lib/results.py`                   | Versioned JSON result artifacts (`schemas/result-v1.schema.json`) and evidence loading    |
+| `lib/transport_security.py`        | HTTPS, TLS version, certificate, and plaintext-rejection probes                          |
+| `lib/integration_runner.py`        | Sandboxed tool adapters and the upload, restore, checksum, cleanup lifecycle             |
+| `lib/service_limits.py`            | Request, byte, and cost budget plus bounded service-limit probes                         |
+| `tools/build_enterprise_matrix.py` | Build the enterprise capability matrix from JSON results                                 |
+| `tools/build_integration_matrix.py`| Build the integration status matrix from JSON results                                    |
+| `tools/build_cleanup_manifest.py`  | Extract cleanup outcomes from JSON results                                               |
+| `transport_security_test.py`       | Transport security suite                                                                 |
+| `integration_restore_test.py`      | Integration restore suite (rclone, restic, aws-cli, boto3, s5cmd)                        |
+| `service_limits_test.py`           | Bounded service-limit suite                                                              |
+| `enterprise/`                      | Requirements, targets, support declarations, service-limit plan, operator README         |
+| `integrations/`                    | Integration catalog and status declarations                                              |
+| `schemas/`                         | JSON Schemas for results and the integration catalog                                     |
+| `tests/`                           | Unit tests (`uv run pytest`)                                                             |
 | `manifest.json`                    | Created at runtime — upload state                                                        |
 | `load_test_state.db`               | Created at runtime — load test state                                                     |
 

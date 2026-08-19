@@ -20,6 +20,10 @@ ALLOWED_ENV = frozenset({
     "PATH", "LANG", "LC_ALL", "TMPDIR",
     "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_REGION",
     "RCLONE_CONFIG", "RESTIC_PASSWORD", "RESTIC_PASSWORD_FILE", "RESTIC_REPOSITORY",
+    "RCLONE_CONFIG_FILONE_TYPE", "RCLONE_CONFIG_FILONE_PROVIDER",
+    "RCLONE_CONFIG_FILONE_ACCESS_KEY_ID", "RCLONE_CONFIG_FILONE_SECRET_ACCESS_KEY",
+    "RCLONE_CONFIG_FILONE_ENDPOINT", "RCLONE_CONFIG_FILONE_REGION",
+    "RCLONE_CONFIG_FILONE_FORCE_PATH_STYLE",
 })
 VERSION_PATTERN = re.compile(r"[0-9]+(?:\.[0-9]+){1,3}")
 REGION_PATTERN = re.compile(r"^[a-z]{2}(?:-gov)?-[a-z]+-\d$")
@@ -119,31 +123,40 @@ class Adapter(Protocol):
     def upload(self, source: Path) -> CommandResult: ...
     def list_remote(self) -> CommandResult: ...
     def restore(self, target: Path) -> CommandResult: ...
-    def integrity(self, source: Path, restored: Path) -> CommandResult: ...
+    def integrity(self, local: Path) -> CommandResult: ...
     def cleanup(self) -> CommandResult: ...
 
 
 class RcloneAdapter:
     name = "rclone"
-    def __init__(self, runner: CommandRunner, remote: str):
-        self.runner, self.remote = runner, remote.rstrip("/")
-    def version(self): return self.runner.run(["rclone", "version"], capture_version=True)
-    def upload(self, source): return self.runner.run(["rclone", "copy", str(source), self.remote])
-    def list_remote(self): return self.runner.run(["rclone", "lsjson", self.remote])
-    def restore(self, target): return self.runner.run(["rclone", "copy", self.remote, str(target)])
-    def integrity(self, source, restored): return self.runner.run(["rclone", "check", "--download", str(source), self.remote])
-    def cleanup(self): return self.runner.run(["rclone", "purge", self.remote])
+    def __init__(self, runner: CommandRunner, remote: str, env: dict[str, str] | None = None):
+        self.runner, self.remote, self.env = runner, remote.rstrip("/"), env or {}
+    def version(self): return self.runner.run(["rclone", "version"], self.env, capture_version=True)
+    def upload(self, source): return self.runner.run(["rclone", "copy", str(source), self.remote], self.env)
+    def list_remote(self): return self.runner.run(["rclone", "lsjson", self.remote], self.env)
+    def restore(self, target): return self.runner.run(["rclone", "copy", self.remote, str(target)], self.env)
+    def integrity(self, local): return self.runner.run(["rclone", "check", "--download", str(local), self.remote], self.env)
+    def cleanup(self): return self.runner.run(["rclone", "purge", self.remote], self.env)
 
 
 class ResticAdapter:
     name = "restic"
     def __init__(self, runner: CommandRunner, cleanup_callback=None):
         self.runner, self.cleanup_callback = runner, cleanup_callback
+        self.source: Path | None = None
     def version(self): return self.runner.run(["restic", "version"], capture_version=True)
-    def upload(self, source): return self.runner.run(["restic", "backup", str(source)])
+    def upload(self, source):
+        init = self.runner.run(["restic", "init"])
+        if init.state != "passed":
+            return init
+        self.source = Path(source)
+        return self.runner.run(["restic", "backup", str(source)])
     def list_remote(self): return self.runner.run(["restic", "snapshots", "--json"])
-    def restore(self, target): return self.runner.run(["restic", "restore", "latest", "--target", str(target)])
-    def integrity(self, source, restored): return self.runner.run(["restic", "check", "--read-data"])
+    def restore(self, target):
+        # latest:<source> restores the backed-up directory at the target root
+        # (snapshot:subfolder syntax, restic >= 0.16) so verify_fixture finds files there.
+        return self.runner.run(["restic", "restore", f"latest:{self.source}", "--target", str(target)])
+    def integrity(self, local): return self.runner.run(["restic", "check", "--read-data"])
     def cleanup(self):
         self.runner.run(["restic", "forget", "--prune", "--keep-last", "0"])
         return self.cleanup_callback() if self.cleanup_callback else CommandResult("failed", "ExactPrefixCleanupUnavailable")
@@ -172,7 +185,7 @@ class AwsCliAdapter:
     def upload(self, source): return self.runner.run(["aws", *self._base(), "s3", "cp", str(source), f"s3://{self.bucket}/{self.prefix}", "--recursive"])
     def list_remote(self): return self.runner.run(["aws", *self._base(), "s3api", "list-objects-v2", "--bucket", self.bucket, "--prefix", self.prefix, "--max-items", "100"])
     def restore(self, target): return self.runner.run(["aws", *self._base(), "s3", "cp", f"s3://{self.bucket}/{self.prefix}", str(target), "--recursive"])
-    def integrity(self, source, restored): return CommandResult("passed", "LocalSHA256Verified")
+    def integrity(self, local): return CommandResult("skipped", "NoNativeIntegrityCommand")
     def cleanup(self): return self.runner.run(["aws", *self._base(), "s3", "rm", f"s3://{self.bucket}/{self.prefix}", "--recursive"])
 
 
@@ -188,12 +201,12 @@ class S5cmdAdapter:
     def upload(self, source): return self._run(["cp", f"{source}/*", self.remote])
     def list_remote(self): return self._run(["ls", self.remote])
     def restore(self, target): return self._run(["cp", f"{self.remote}*", str(target)])
-    def integrity(self, source, restored): return CommandResult("passed", "LocalSHA256Verified")
+    def integrity(self, local): return CommandResult("skipped", "NoNativeIntegrityCommand")
     def cleanup(self): return self._run(["rm", f"{self.remote}*"])
 
 
 class Boto3Adapter:
-    """Reference API workflow; this is not a backup-product certification."""
+    """Reference workflow using boto3 directly."""
     name = "boto3"
     def __init__(self, client, bucket: str, prefix: str):
         require_exact_run_prefix(prefix, prefix.rstrip("/").split("/")[-1])
@@ -224,7 +237,7 @@ class Boto3Adapter:
                     path.parent.mkdir(parents=True, exist_ok=True)
                     self.client.download_file(self.bucket, item["Key"], str(path))
         return self._call(action)
-    def integrity(self, source, restored): return CommandResult("passed", "LocalSHA256Verified")
+    def integrity(self, local): return CommandResult("skipped", "NoNativeIntegrityCommand")
     def cleanup(self):
         def action():
             paginator = self.client.get_paginator("list_objects_v2")
@@ -235,9 +248,8 @@ class Boto3Adapter:
         return self._call(action)
 
 
-def run_lifecycle(adapter: Adapter) -> tuple[list[dict], dict]:
+def run_lifecycle(adapter: Adapter) -> list[dict]:
     entries: list[dict] = []
-    cleanup = {"attempted": False, "state": "not_tested"}
     with tempfile.TemporaryDirectory(prefix="s3compat-integration-") as temp:
         root = Path(temp)
         source, restored = root / "source", root / "restored"
@@ -253,25 +265,23 @@ def run_lifecycle(adapter: Adapter) -> tuple[list[dict], dict]:
                     entry["tool_version"] = result.version
                 entries.append(entry)
                 if result.state != "passed":
-                    return entries, cleanup
+                    return entries
             shutil.rmtree(source)
             result = adapter.restore(restored)
             entries.append({"op": "restore", "state": result.state, "error_code": result.code})
             if result.state == "passed":
                 matches = verify_fixture(restored, manifest)
                 entries.append({"op": "sha256_size_compare", "state": "passed" if matches else "failed", "error_code": "OK" if matches else "ChecksumMismatch"})
-                native = adapter.integrity(restored, restored)
+                native = adapter.integrity(restored)
                 entries.append({"op": "native_integrity", "state": native.state, "error_code": native.code})
         except KeyboardInterrupt:
             entries.append({"op": "interruption", "state": "error", "error_code": "KeyboardInterrupt"})
         finally:
-            cleanup["attempted"] = True
             try:
                 result = adapter.cleanup()
             except KeyboardInterrupt:
                 result = CommandResult("error", "KeyboardInterrupt")
             except Exception as exc:
                 result = CommandResult("failed", type(exc).__name__)
-            cleanup["state"] = result.state
             entries.append({"op": "cleanup_exact_prefix", "state": result.state, "error_code": result.code})
-    return entries, cleanup
+    return entries
