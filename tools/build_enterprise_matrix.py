@@ -5,16 +5,18 @@ from __future__ import annotations
 
 import argparse
 import json
-from dataclasses import dataclass
+import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import yaml
-from jsonschema import Draft202012Validator
-
 
 ROOT = Path(__file__).resolve().parent.parent
-RESULT_SCHEMA = json.loads((ROOT / "schemas/result-v1.schema.json").read_text())
+sys.path.insert(0, str(ROOT))
+
+from lib.results import Evidence, load_evidence, parse_time  # noqa: E402
+
+
 STATE_PRIORITY = {
     "failed": 0, "error": 1, "skipped": 2, "not_tested": 3, "stale": 4, "tested": 5,
 }
@@ -22,15 +24,8 @@ CUSTOMER_LABELS = {
     "tested": "Tested", "failed": "Failed", "error": "Error", "skipped": "Skipped",
     "not_tested": "Not tested", "stale": "Stale", "unsupported": "Unsupported",
 }
-
-
-@dataclass(frozen=True)
-class Evidence:
-    path: str
-    suite: str
-    region: str
-    finished_at: datetime
-    checks: dict[str, str]
+# Capabilities the product documents as supported but the harness has no evidence adapter for yet.
+PENDING_EVIDENCE_LABEL = "Documented as supported; harness evidence pending"
 
 
 def _load_yaml(path: Path) -> dict:
@@ -38,34 +33,6 @@ def _load_yaml(path: Path) -> dict:
     if not isinstance(data, dict) or data.get("schema_version") != 1:
         raise ValueError(f"unsupported manifest schema: {path}")
     return data
-
-
-def _parse_time(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
-
-
-def load_evidence(results: Path) -> tuple[list[Evidence], list[dict]]:
-    evidence: list[Evidence] = []
-    diagnostics: list[dict] = []
-    for path in sorted(results.rglob("*.json")) if results.exists() else []:
-        rel = path.relative_to(results).as_posix()
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            Draft202012Validator(RESULT_SCHEMA).validate(data)
-            region = data["run"]["region"]
-            if not region or not data["run"]["completed"]:
-                diagnostics.append({"path": rel, "reason": "incomplete_or_regionless"})
-                continue
-            evidence.append(Evidence(
-                path=rel,
-                suite=data["run"]["suite"],
-                region=region,
-                finished_at=_parse_time(data["run"]["finished_at"]),
-                checks={check["id"]: check["state"] for check in data["checks"]},
-            ))
-        except Exception as exc:
-            diagnostics.append({"path": rel, "reason": "invalid", "detail": type(exc).__name__})
-    return evidence, diagnostics
 
 
 def _region_status(requirement: dict, region: str, evidence: list[Evidence], as_of: datetime) -> dict:
@@ -114,7 +81,7 @@ def build_matrix(*, results: Path, requirements: Path, targets: Path, declaratio
             status = min((item["status"] for item in regions), key=lambda value: STATE_PRIORITY[value])
         rows.append({
             "capability": requirement["id"], "title": requirement["title"],
-            "target": requirement["target"], "linear_issue": requirement["linear_issue"],
+            "target": requirement["target"],
             "requirement_level": requirement["requirement_level"],
             "support_declaration": declaration["status"], "status": status, "regions": regions,
         })
@@ -135,9 +102,13 @@ def render_markdown(matrix: dict) -> str:
         "| Capability | Requirement | Status | Regional evidence |", "| --- | --- | --- | --- |",
     ]
     for row in matrix["rows"]:
+        if row["support_declaration"] == "unknown" and row["status"] == "not_tested":
+            regions = "; ".join(f"{item['region']}: Pending" for item in row["regions"])
+            lines.append(f"| {row['title']} | {row['requirement_level'].title()} | {PENDING_EVIDENCE_LABEL} | {regions} |")
+            continue
         regions = "; ".join(f"{item['region']}: {CUSTOMER_LABELS[item['status']]}" for item in row["regions"])
         lines.append(f"| {row['title']} | {row['requirement_level'].title()} | {CUSTOMER_LABELS[row['status']]} | {regions} |")
-    lines += ["", "“Tested” requires complete, schema-valid, current evidence in every required region.", ""]
+    lines += ["", '"Tested" requires complete, schema-valid, current evidence in every required region.', ""]
     return "\n".join(lines)
 
 
@@ -152,7 +123,7 @@ def main() -> int:
     args = parser.parse_args()
     matrix = build_matrix(
         results=args.results, requirements=args.requirements, targets=args.targets,
-        declarations=args.declarations, as_of=_parse_time(args.as_of),
+        declarations=args.declarations, as_of=parse_time(args.as_of),
     )
     args.output_dir.mkdir(parents=True, exist_ok=True)
     (args.output_dir / "enterprise-matrix.json").write_text(

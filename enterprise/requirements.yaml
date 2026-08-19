@@ -3,7 +3,6 @@ capabilities:
   - id: basic-object-io
     title: Basic object upload and download
     target: fil-one-s3
-    linear_issue: FIL-964
     requirement_level: required
     required_tests: [put_object, get_object, head_object]
     required_regions: [eu-west-1, us-east-1]
@@ -11,7 +10,6 @@ capabilities:
   - id: multipart-upload
     title: Multipart upload
     target: fil-one-s3
-    linear_issue: FIL-968
     requirement_level: required
     required_tests: [create_multipart_upload, upload_part, complete_multipart_upload]
     required_regions: [eu-west-1, us-east-1]
@@ -19,7 +17,6 @@ capabilities:
   - id: bulk-delete
     title: Bulk delete (up to 1,000 keys)
     target: fil-one-s3
-    linear_issue: FIL-968
     requirement_level: required
     required_tests: [delete_objects_response]
     required_regions: [eu-west-1, us-east-1]
@@ -27,7 +24,6 @@ capabilities:
   - id: presigned-urls
     title: Presigned URL operations
     target: fil-one-s3
-    linear_issue: FIL-964
     requirement_level: required
     required_tests: [presigned_get, presigned_put]
     required_regions: [eu-west-1, us-east-1]
@@ -35,7 +31,6 @@ capabilities:
   - id: transport-security
     title: HTTPS and TLS 1.2+
     target: fil-one-s3
-    linear_issue: FIL-938
     requirement_level: required
     required_tests: [tls_trust, tls_version, tls_minimum, http_rejection]
     required_regions: [eu-west-1, us-east-1]
@@ -43,7 +38,6 @@ capabilities:
   - id: object-lock
     title: Object Lock and Legal Hold
     target: fil-one-s3
-    linear_issue: FIL-964
     requirement_level: optional
     required_tests: [object_lock_adapter]
     required_regions: [eu-west-1, us-east-1]
